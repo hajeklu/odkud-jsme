@@ -1,5 +1,5 @@
 "use strict";
-/* Web pro babičku: letokruh, knížka, zápisy, mapy a fotky. Všechno se přibližuje stejně (Zoom). Bez knihoven. */
+/* Web pro babičku: letokruh, mapa předků, knížka, zápisy, mapy a fotky. Všechno se přibližuje stejně (Zoom). Bez knihoven. */
 const D = window.DATA;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -121,7 +121,7 @@ class Zoom {
 document.addEventListener("gesturestart", e => { if (e.target.closest && e.target.closest(".plocha")) e.preventDefault(); });
 
 /* ---------- navigace (adresa za # = co je otevřené; tlačítko Zpět v prohlížeči funguje) ---------- */
-const POHLEDY = ["domu", "letokruh", "knizka", "zapisy", "mapy"];
+const POHLEDY = ["domu", "letokruh", "mapa", "knizka", "zapisy", "mapy"];
 let aktualni = null;
 function jdi(hash, nahradit = false) {
   if (nahradit) history.replaceState({ app: 1 }, "", hash); else history.pushState({ app: 1 }, "", hash);
@@ -137,6 +137,7 @@ function route() {
   for (const id of POHLEDY) $("#v-" + id).classList.toggle("aktivni", id === pohled);
   if (pohled !== aktualni) { aktualni = pohled; window.scrollTo(0, 0); }
   if (pohled === "letokruh") letokruh.osoba(arg ? +arg : null);
+  if (pohled === "mapa") mapa.ukaz();
   if (pohled === "knizka") kniha.jdi(arg ? +arg : kniha.strana, false);
   if ((pohled === "zapisy" || pohled === "mapy") && arg !== undefined) prohlizec.otevri(pohled, arg);
   else prohlizec.skryj();
@@ -197,6 +198,15 @@ document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-zapis]");
   if (b) jdi("#zapisy/" + b.dataset.zapis);
 });
+
+/* ---------- mapa předků (obrázek se stáhne, až když ji někdo otevře) ---------- */
+const mapa = {
+  init() {
+    this.zoom = new Zoom($("#mp-plocha"), { maxZoom: 9, pad: 10 });
+    this.zoom.setContent($("#mp-plocha .obsah-zoom"), D.mapa.w, D.mapa.h);
+  },
+  ukaz() { if (!$("#mp-img").getAttribute("src")) $("#mp-img").src = D.mapa.src; },
+};
 
 /* ---------- knížka ---------- */
 const kniha = {
@@ -325,6 +335,7 @@ function zoomPro(el) {
   if (el.closest("#prohlizec")) return prohlizec.zoom;
   if (el.closest("#v-knizka")) return kniha.zoom;
   if (el.closest("#v-letokruh")) return letokruh.zoom;
+  if (el.closest("#v-mapa")) return mapa.zoom;
   return null;
 }
 document.addEventListener("click", e => {
@@ -334,7 +345,7 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const pr = !prohlizec.el.hidden;
-  const z = pr ? prohlizec.zoom : aktualni === "knizka" ? kniha.zoom : aktualni === "letokruh" ? letokruh.zoom : null;
+  const z = pr ? prohlizec.zoom : aktualni === "knizka" ? kniha.zoom : aktualni === "letokruh" ? letokruh.zoom : aktualni === "mapa" ? mapa.zoom : null;
   if (e.key === "Escape") {
     if (!$("#kn-obsah").hidden) $("#kn-obsah").hidden = true;
     else if (pr) zpet("#" + prohlizec.druh);
@@ -347,6 +358,7 @@ document.addEventListener("keydown", e => {
 });
 
 letokruh.init();
+mapa.init();
 kniha.init();
 prohlizec.init();
 seznamy();

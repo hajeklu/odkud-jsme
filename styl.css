@@ -31,8 +31,8 @@ button { font: inherit; }
   transition: transform .15s, box-shadow .15s, border-color .15s; }
 .dl:hover, .dl:focus-visible { transform: translateY(-3px); border-color: var(--akcent2); box-shadow: 0 8px 22px rgba(80, 55, 30, 0.16); outline: none; }
 .dl img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--papir2); display: block; }
-.dl:nth-child(1) img { object-fit: contain; padding: 10px; background: var(--papir); }
-.dl:nth-child(2) img { object-fit: contain; padding: 14px; background: var(--papir2); }
+.dl.kruh img { object-fit: contain; padding: 10px; background: var(--papir); }
+.dl.kniha img { object-fit: contain; padding: 14px; background: var(--papir2); }
 .dl-t { font-family: var(--serif); font-size: 1.6rem; font-weight: 700; color: var(--akcent); padding: 16px 20px 2px; }
 .dl-p { padding: 0 20px 20px; color: var(--text2); }
 .napoveda-uvod { text-align: center; color: var(--text2); padding: 8px 20px 48px; margin: 0; }
@@ -54,7 +54,8 @@ button { font: inherit; }
   .lista { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
   .lista h2 { font-size: 1.1rem; flex: 1; min-width: 0; margin: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lista .mezera { display: none; }
-  .tl { padding: 0 12px; }
+  .tl { padding: 0 12px; white-space: nowrap; }
+  .stahnout { display: none; }             /* obraz k tisku se stahuje na počítači, na telefonu by se nevešel nadpis */
   .tl.kulate { display: none; }            /* na telefonu se přibližuje dvěma prsty */
   .listovani .slovo { display: none; }
   .listovani .tl.velke { min-width: 72px; font-size: 1.4rem; }

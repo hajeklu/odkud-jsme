@@ -1,5 +1,5 @@
 "use strict";
-/* Web pro babičku: letokruh, mapa předků, knížka, zápisy, mapy a fotky. Všechno se přibližuje stejně (Zoom). Bez knihoven. */
+/* Web pro babičku. Všechna data pocházejí z veřejného indexu. */
 const D = window.DATA;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -38,7 +38,7 @@ class Zoom {
       const bb = this.svg.getBBox();
       if (bb.width) Object.assign(this, { ox: bb.x, oy: bb.y, w: bb.width, h: bb.height, bbOk: true });
     }
-    return Math.min((this.W - 2 * this.pad) / this.w, (this.H - 2 * this.pad) / this.h);
+    return Math.max(0.001, Math.min((this.W - 2 * this.pad) / this.w, (this.H - 2 * this.pad) / this.h));
   }
   fit() {
     if (!this.W || !this.H) return;
@@ -59,6 +59,13 @@ class Zoom {
     this.limit(); this.apply();
   }
   step(smer) { if (!smer) return this.fit(); this.zoomAt(this.W / 2, this.H / 2, smer > 0 ? 1.7 : 1 / 1.7); }
+  vyrez(x, y, sirka, vyska) {
+    this.fit();
+    this.s = clamp(Math.min(this.W / (this.w * sirka), this.H / (this.h * vyska)), this.min, this.min * this.maxZoom);
+    this.x = this.W / 2 - this.w * this.s * x;
+    this.y = this.H / 2 - this.h * this.s * y;
+    this.limit(); this.apply();
+  }
   limit() {
     const W = this.W, H = this.H, cw = this.w * this.s, ch = this.h * this.s;
     this.x = cw <= W ? (W - cw) / 2 : clamp(this.x, W - cw - this.pad, this.pad);
@@ -120,30 +127,262 @@ class Zoom {
 // pinch na plochách nesmí zvětšovat celou stránku (Safari)
 document.addEventListener("gesturestart", e => { if (e.target.closest && e.target.closest(".plocha")) e.preventDefault(); });
 
-/* ---------- navigace (adresa za # = co je otevřené; tlačítko Zpět v prohlížeči funguje) ---------- */
-const POHLEDY = ["domu", "letokruh", "mapa", "knizka", "zapisy", "mapy"];
+/* ---------- Písmo a návrat k poslední stránce ---------- */
+function uloz(klic, hodnota) {
+  try { localStorage.setItem("iva." + klic, hodnota); } catch { /* i bez úložiště se dá číst */ }
+}
+function nacti(klic) {
+  try { return localStorage.getItem("iva." + klic); } catch { return null; }
+}
+function pismo(vetsi) {
+  document.documentElement.classList.toggle("vetsi", vetsi);
+  for (const b of $$("[data-pismo]")) {
+    const popis = vetsi ? "Běžné písmo" : "Větší písmo";
+    b.setAttribute("aria-label", popis);
+    b.setAttribute("aria-pressed", String(vetsi));
+    b.lastElementChild.textContent = popis;
+  }
+}
+pismo(nacti("pismo") === "1");
+for (const b of $$("[data-pismo]")) b.addEventListener("click", () => {
+  const vetsi = !document.documentElement.classList.contains("vetsi");
+  pismo(vetsi);
+  uloz("pismo", vetsi ? "1" : "0");
+});
+
+/* ---------- Navigace – i původní odkazy z letokruhu, matrik a knížky ---------- */
+const pohledy = $$(".pohled");
 let aktualni = null;
+history.scrollRestoration = "manual";
+
 function jdi(hash, nahradit = false) {
-  if (nahradit) history.replaceState({ app: 1 }, "", hash); else history.pushState({ app: 1 }, "", hash);
+  if (nahradit) history.replaceState(history.state, "", hash);
+  else {
+    // Pamatujeme i posuvník uvnitř detailu, pokud z něj otevřeme jiný obrázek nebo osobu.
+    history.replaceState({ ...history.state, y: scrollY, osoba: $("#osoba").scrollTop, text: $("#pr-text").scrollTop }, "");
+    const zVysledku = location.hash === "#zapisy" && hash.startsWith("#zapisy/");
+    history.pushState({ zWebu: true, zVysledku }, "", hash);
+  }
   route();
 }
 function zpet(nahradniHash) {
-  if (history.state && history.state.app) history.back();
-  else { history.replaceState(null, "", nahradniHash); route(); }
+  if (history.state?.zWebu) history.back();
+  else jdi(nahradniHash, true);
 }
-function route() {
-  const [v, arg] = decodeURIComponent(location.hash.replace(/^#/, "")).split("/");
-  const pohled = POHLEDY.includes(v) ? v : "domu";
-  for (const id of POHLEDY) $("#v-" + id).classList.toggle("aktivni", id === pohled);
-  if (pohled !== aktualni) { aktualni = pohled; window.scrollTo(0, 0); }
-  if (pohled === "letokruh") letokruh.osoba(arg ? +arg : null);
-  if (pohled === "mapa") mapa.ukaz();
-  if (pohled === "knizka") kniha.jdi(arg ? +arg : kniha.strana, false);
-  if ((pohled === "zapisy" || pohled === "mapy") && arg !== undefined) prohlizec.otevri(pohled, arg);
-  else prohlizec.skryj();
+function otevriOkno(el) {
+  if (!el.open) el.showModal();
+  el.scrollTop = 0;
+  $("[autofocus]", el)?.focus({ preventScroll: true });
 }
-window.addEventListener("popstate", route);
-window.addEventListener("hashchange", route);
+function route(zHistorie = false) {
+  const [v, arg] = location.hash.slice(1).split("/");
+  const pohled = pohledy.find(p => p.id === "v-" + v) || $("#v-domu");
+  const zmena = pohled.id !== "v-" + aktualni;
+  aktualni = pohled.id.slice(2);
+  const detail = (aktualni === "rodina" || aktualni === "letokruh") && D.osoby[+arg];
+  if (!detail) $("#osoba").close();
+  if (aktualni !== "knizka") $("#kn-obsah").close();
+  const galerie = (v === "zapisy" || v === "mapy") && arg && prohlizec.najdi(v, arg) >= 0;
+  if (!galerie) prohlizec.el.close();
+  for (const p of pohledy) p.classList.toggle("aktivni", p === pohled);
+  if (zmena && aktualni === "domu") {
+    for (const b of $$(".hledani button:not([hidden])")) b.click();
+  }
+  if (aktualni === "letokruh" || aktualni === "rodina") ukazOsobu(detail ? +arg : null);
+  if (aktualni === "mapa") mapa.ukaz();
+  if (aktualni === "knizka") kniha.jdi(+arg || kniha.strana);
+  if (aktualni === "pribehy") pribeh(arg);
+  if (galerie) prohlizec.otevri(v, arg);
+  if (zmena && !zHistorie) zoomPro(pohled)?.fit();
+
+  document.title = (detail ? detail.n : galerie ? $("#pr-nadpis").textContent : $("h2", pohled).textContent) + " – Odkud jsme";
+  if (aktualni === "domu") document.title = "Odkud jsme – Rodokmen babičky Ivy";
+  if (!detail && !galerie && (zmena || aktualni === "pribehy")) {
+    const nadpis = $("h1,h2", pohled);
+    nadpis.tabIndex = -1;
+    nadpis.focus({ preventScroll: true });
+  }
+  if (zHistorie) {
+    const stav = history.state;
+    window.scrollTo(0, stav?.y || 0);
+    if (detail) $("#osoba").scrollTop = stav?.osoba || 0;
+    if (galerie) $("#pr-text").scrollTop = stav?.text || 0;
+  } else if (zmena || aktualni === "pribehy") window.scrollTo(0, 0);
+}
+window.addEventListener("popstate", () => route(true));
+document.addEventListener("click", e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || a.closest(".fan-links")) return;
+  e.preventDefault();
+  const hash = a.getAttribute("href");
+  const dalsiOsoba = a.closest("#osoba") && hash.startsWith("#" + aktualni + "/");
+  jdi(hash, dalsiOsoba || (aktualni === "pribehy" && hash.startsWith("#pribehy/")));
+});
+
+/* ---------- Rodokmen ---------- */
+const ZAP = Object.fromEntries(D.zapisy.map(z => [z.klic, z]));
+const SIPKA = '<svg class="ik" aria-hidden="true"><use href="#sipka"/></svg>';
+const LIDE = Object.keys(D.osoby).map(Number);
+const generace = ["Babička Iva", "Rodiče", "Prarodiče", "Pradědečkové a prababičky", "Prapradědečkové a praprababičky"];
+const bezHacku = t => t.toLocaleLowerCase("cs").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function filtr(id, seznam, text, vykresli) {
+  const pole = $("#" + id + "-dotaz");
+  const zrus = $("#" + id + "-zrusit");
+  const index = new Map(seznam.map(x => [x, bezHacku(text(x))]));
+  function ukaz() {
+    const slova = bezHacku(pole.value.trim()).split(/\s+/);
+    const vysledek = seznam.filter(x => slova.every(s => index.get(x).includes(s)));
+    zrus.hidden = !pole.value;
+    $("#" + id + "-pocet").textContent = !pole.value ? "" :
+      vysledek.length ? "Počet výsledků: " + vysledek.length : "Nic se nenašlo. Zkus jen část jména nebo smaž hledání.";
+    vykresli(vysledek);
+  }
+  pole.addEventListener("input", ukaz);
+  zrus.addEventListener("click", () => { pole.value = ""; ukaz(); if (pole.offsetWidth) pole.focus(); });
+  ukaz();
+}
+function popisek(k) {
+  const o = D.osoby[k];
+  if (!o.y || o.y === "?") return "";
+  return o.y.replace(/ – \?$/, "").replace(/^\* /, "");
+}
+function radek(k, cesta = "rodina", nadpis = "") {
+  const o = D.osoby[k];
+  const popis = [nadpis, popisek(k)].filter(Boolean).join(" · ");
+  return `<a class="radek" href="#${cesta}/${k}">
+    <i style="--rod:${o.barva || "#e4d7ba"}"></i><span><b>${esc(o.n)}</b><small>${esc(popis)}</small></span>${SIPKA}</a>`;
+}
+const vztahy = ["", "Babička Iva", "Tatínek", "Maminka", "Dědeček z tatínkovy strany", "Babička z tatínkovy strany",
+  "Dědeček z maminčiny strany", "Babička z maminčiny strany"];
+function seznamOsob() {
+  filtr("rod", LIDE, k => {
+    const o = D.osoby[k];
+    // Za místem svatby následuje jméno druhého z manželů.
+    const fakta = o.f.map(([typ, udaj]) => typ === "Svatba" ? udaj.split(",")[0] : udaj);
+    return [o.n, o.rod, o.vztah, o.y, ...fakta].join(" ");
+  }, vysledek => {
+    const skupiny = new Map();
+    for (const k of vysledek) {
+      const g = Math.floor(Math.log2(k));
+      if (!skupiny.has(g)) skupiny.set(g, []);
+      skupiny.get(g).push(k);
+    }
+    $("#rod-seznam").innerHTML = [...skupiny].map(([g, lide]) => {
+      const nadpis = g === 0 ? "" : `<h3>${generace[g] || g + ". generace předků"}</h3>`;
+      return nadpis + `<div class="radky">${lide.map(k => radek(k, "rodina", vztahy[k] || D.osoby[k].rod)).join("")}</div>`;
+    }).join("");
+  });
+}
+function miniZapis(klic) {
+  const z = ZAP[klic];
+  if (!z) return "";
+  return `<a class="mini-zapis" href="#zapisy/${esc(klic)}">${z.w ? `<img src="zapisy/n/${esc(klic)}.jpg" alt="" loading="lazy">` : ""}
+    <span><b>${esc(z.nazev)}</b><small>${z.rok} · ${esc(z.druh)}</small></span></a>`;
+}
+function ukazOsobu(k) {
+  $$(".fan-links .vybrany").forEach(a => a.classList.remove("vybrany"));
+  const o = D.osoby[k];
+  if (!o) return;
+  $(`.fan-links a[href="#o${k}"]`)?.classList.add("vybrany");
+  const rodice = [2*k,2*k+1].filter(i => D.osoby[i]);
+  const dite = Math.floor(k / 2);
+  const pribehy = PRIBEHY.filter(p => p.lide.includes(k));
+  $("#osoba-obsah").innerHTML =
+    `<h3 id="osoba-jmeno">${esc(o.n)}</h3>
+    ${o.y && o.y !== "?" ? `<p class="ko-roky">${esc(o.y)}</p>` : ""}
+    <p class="ko-vztah">${esc(o.vztah)}</p>
+    ${o.rod ? `<span class="ko-rod"><i style="--rod:${o.barva}"></i>${esc(o.rod)}</span>` : ""}
+    <ul class="fakta">${o.f.map(([t,v]) => `<li>${t ? `<b>${esc(t)}</b>` : ""}${esc(v)}</li>`).join("")}</ul>
+    ${o.stav ? `<p class="ko-stav">Údaje: ${esc(o.stav)}</p>` : ""}
+    ${rodice.length ? `<h4>Rodiče</h4><div class="radky">${rodice.map(i => radek(i, aktualni, i % 2 ? "Maminka" : "Tatínek")).join("")}</div>` : ""}
+    ${D.osoby[dite] ? `<h4>${dite % 2 ? "Dcera" : "Syn"}</h4>${radek(dite, aktualni)}` : ""}
+    ${pribehy.length ? `<h4>Rodinné příběhy</h4><div class="mini-zapisy">${pribehy.map(p => `<a class="radek" href="#pribehy/${p.id}">${p.nazev}${SIPKA}</a>`).join("")}</div>` : ""}
+    ${o.r.length ? `<h4>Zápisy z matrik</h4><div class="mini-zapisy">${o.r.map(miniZapis).join("")}</div>` : ""}`;
+  otevriOkno($("#osoba"));
+}
+function zavriOsobu() { zpet("#" + aktualni); }
+$("[data-zavrit-osobu]").addEventListener("click", zavriOsobu);
+$("#osoba").addEventListener("cancel", e => { e.preventDefault(); zavriOsobu(); });
+
+/* ---------- Krátká čtení z veřejných zápisů. Odkazy vedou přímo k pramenům. ---------- */
+const PRIBEHY = [
+  {
+    id: "postak", nazev: "Dva Josefové v jednom domě", misto: "Kosmonosy · 1908",
+    foto: "ea249cfbb9", lide: [2, 4, 5, 10, 3], zapisy: ["kosmonosy_krest_josef_kanka_1908", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
+    text: [
+      "Babičko, když se tvůj tatínek 23. května 1908 v sedm ráno narodil, jeden Josef Kaňka už v domě číslo 179 bydlel. Byl to jeho tatínek, tvůj dědeček.",
+      "U staršího Josefa stojí v matrice zvláštní slovo „postilion“. Byl to poštovní kočí. Ve stejném domě v Kosmonosích bydlel i švec Josef Křelina, tatínek tvé babičky Žofie.",
+      "A na jednom řádku se tu potkávají i tvoji rodiče. Nad zápis o tatínkově křtu kdosi později tužkou připsal, že se 16. května 1943 v Chlumci nad Cidlinou oženil s Emilií Kolbabovou."
+    ]
+  },
+  {
+    id: "svatba", nazev: "Z Lišic na svatbu do Bydžova", misto: "Lišice a Nový Bydžov · 1922",
+    foto: "180372a007", lide: [6, 7, 14], zapisy: ["novy_bydzov_snatek_vaclav_kolbaba_anna_janatova_1922"],
+    text: [
+      "Václav Kolbaba bydlel v Lišicích v čísle 54, Anna Janatová v čísle 67. Oba se ve vsi narodili. Za svatbou se ale tvoji prarodiče z maminčiny strany vydali až do Nového Bydžova.",
+      "Dne 4. března 1922 se vzali na úřadě. V oddací knize stojí u obou, že byli bez vyznání. Anně šel za svědka její tatínek František Janata.",
+      "Druhým svědkem byl František Kolbaba. V zápisu má stejné číslo domu jako ženich. Možná to byl Václavův bratr, ale ze samotného zápisu to jistě nevíme."
+    ]
+  },
+  {
+    id: "vandrovni-knizka", nazev: "V sedmnácti na vandr", misto: "Lovčice · 1851",
+    foto: "161880bcc9", lide: [24, 25], zapisy: ["lovcice_krest_vaclav_kolbaba_1833", "lovcice_snatek_vaclav_kolbaba_anna_hladikova_1864"],
+    text: [
+      "Václav Kolbaba, dědeček tvého dědečka Václava, se narodil pár dní před Vánocemi roku 1833 v Lovčicích. K jeho křtu se někdo v matrice vrátil ještě o sedmnáct let později.",
+      "Německy připsal, že si Václav 14. května 1851 vyzvedl křestní list kvůli vandrovní knížce. Takovou knížku s sebou nosili tovaryši, když se vydali za prací a zkušenostmi.",
+      "Kam všude Václav došel, nevíme. Ale když si v srpnu 1864 bral Annu Hladíkovou z Nepolis, v kolonce povolání už měl napsáno, že je švec."
+    ]
+  },
+  {
+    id: "podpis", nazev: "Podpis pod svatebním zápisem", misto: "Lovčice · 1871",
+    foto: "a5e29e72cc", lide: [48, 24], zapisy: ["lovcice_snatek_jiri_skolnik_anna_kolbabova_1871"],
+    text: [
+      "Většinu jmen v matrice zapsal farář. Na jedné stránce ale můžeš vidět, jak své jméno psal sám tvůj předek Josef Kolbaba.",
+      "Na prvního máje roku 1871 se v Lovčicích vdávala jeho dcera Anna, sestra ševce Václava. Bylo jí třiadvacet let a ke svatbě s Jiřím Školníkem ještě potřebovala tatínkův souhlas.",
+      "Josef už v té době žil na výměnku v Lovčicích v čísle 16. Když otevřeš zápis a přiblížíš si ho, hledej jeho podpis dole pod údaji o nevěstě."
+    ]
+  },
+  {
+    id: "ovcak", nazev: "U mistra ovčáckého", misto: "Katusice · 1869",
+    foto: "5e8011b351", lide: [4, 8, 9, 18], zapisy: ["katusice_krest_josef_kanka_1869", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
+    text: [
+      "Kdyby ses vydala za svým dědečkem Josefem Kaňkou do jeho rodiště, hledala bys v Katusicích číslo 5. Byl to panský dvůr. Josef se tam narodil v devět ráno 27. listopadu 1869.",
+      "Jeho tatínek Pavel Kaňka sloužil na dvoře jako čeledín. A tatínek jeho maminky Anny, Václav Modrák, měl na starosti panské ovce. Farář ho zapsal jako mistra ovčáckého.",
+      "O třicet let později se Josef ženil s Žofií Křelinovou. V zápisu o svatbě už najdeš Pavla jako rolníka z Husí Lhoty, z domu číslo 21."
+    ]
+  },
+  {
+    id: "janatovi", nazev: "Tři generace v čísle deset", misto: "Lišice · 1817 až 1838",
+    foto: "f24a9f5624", lide: [114, 115, 57, 28], zapisy: ["lovcice_snatek_matej_janata_katerina_kuncova_1817", "lisice_krest_jan_janata_1838"],
+    text: [
+      "V květnu roku 1817 si Matěj Janata vzal Kateřinu Kuncovou. Bylo mu pětatřicet a v matrice ho zapsali jako „propuštěného vojáka“. Kateřině bylo devětadvacet. Manželé bydleli v Lišicích v domku číslo 10.",
+      "O necelých jednadvacet let později se totéž číslo objevilo u narození jejich vnuka Jana. Jeho maminka se jmenovala Magdalena Janatová. Místo pro jméno otce zůstalo v matrice prázdné.",
+      "Ke křtu šly tři sousedky z Lišic. Místo jejich podpisů můžeš v zápisu dodnes vidět křížky."
+    ]
+  }
+];
+const vyberPribehu = $("#vyber-pribehu");
+PRIBEHY.forEach((p,i) => vyberPribehu.add(new Option((i+1) + ". " + p.nazev, p.id)));
+vyberPribehu.addEventListener("change", () => jdi("#pribehy/" + vyberPribehu.value, true));
+function pribeh(id) {
+  const p = PRIBEHY.find(x => x.id === id) || PRIBEHY[0];
+  vyberPribehu.value = p.id;
+  const i = PRIBEHY.indexOf(p);
+  const dalsi = PRIBEHY[i+1];
+  const fotka = D.fotky.find(f => f.src === "fotky/" + p.foto + ".jpg");
+  const obrazek = fotka ? `<figure>
+    <a href="#mapy/${D.mapy.length + D.fotky.indexOf(fotka)}"><img src="${esc(fotka.src)}" alt="${esc(fotka.nazev)}"></a>
+    <figcaption>${esc(fotka.nazev)} · ${esc(fotka.kredit)} ${fotka.odkaz ? `<a href="${esc(fotka.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</figcaption></figure>` : "";
+  $("#pribeh").innerHTML = `<p class="kdy">${p.misto}</p><h3>${p.nazev}</h3>
+    ${p.text.map(t => `<p>${t.replace(/(^|\s)([vksuzoai]) /gi, "$1$2\u00a0")}</p>`).join("")}
+    ${dalsi ? `<a class="tl hlavni" href="#pribehy/${dalsi.id}">Další příběh ${SIPKA}</a>` : '<a class="tl hlavni" href="#">Zpátky domů</a>'}
+    ${obrazek}
+    <h4>Odkud to víme</h4><div class="mini-zapisy">${p.zapisy.map(miniZapis).join("")}</div>
+    <h4>Kdo v příběhu vystupuje</h4><div class="radky">${p.lide.filter(k => D.osoby[k]).map(k => radek(k, "rodina", vztahy[k])).join("")}</div>`;
+  $("#pribehy-menu").innerHTML = `<h3>Všechny příběhy</h3>` + PRIBEHY.map((j,n) =>
+    `<a href="#pribehy/${j.id}" ${j === p ? 'aria-current="page"' : ""}><span>${n+1}.</span>${j.nazev}</a>`).join("");
+}
 
 /* ---------- letokruh ---------- */
 const letokruh = {
@@ -164,45 +403,20 @@ const letokruh = {
       e.preventDefault();
       if (e.detail === 0) this.otevri(+a.getAttribute("href").replace("#o", ""));
     });
-    $("#lk-rody").innerHTML = D.rody.map(r => `<span title="${esc(r.popis)}"><i style="background:${r.barva}"></i>${esc(r.jmeno)}</span>`).join("");
-    $("[data-zavrit-osobu]").addEventListener("click", () => zpet("#letokruh"));
+    $("#lk-rody").innerHTML = D.rody.map(r => `<span title="${esc(r.popis)}"><i style="--rod:${r.barva}"></i>${esc(r.jmeno)}</span>`).join("");
   },
   otevri(k) {
-    if (!D.osoby[k]) return;
-    jdi("#letokruh/" + k, !$("#osoba").hidden);   // další osoba nahradí předchozí: Zavřít pak kartu opravdu zavře
-  },
-  osoba(k) {
-    $$("a.vybrany", this.svg).forEach(a => a.classList.remove("vybrany"));
-    const o = D.osoby[k];
-    if (!o) { $("#osoba").hidden = true; return; }
-    const a = $(`a[href="#o${k}"]`, this.svg);
-    if (a) a.classList.add("vybrany");
-    $("#osoba-obsah").innerHTML =
-      `<h3>${esc(o.n)}</h3><p class="ko-roky">${esc(o.y)}</p><p class="ko-vztah">${esc(o.vztah)}</p>` +
-      (o.rod ? `<span class="ko-rod" style="background:${o.barva}">rod ${esc(o.rod)}</span>` : "") +
-      `<ul class="fakta">${o.f.map(([t, v]) => `<li>${t ? `<b>${esc(t)}</b>` : ""}${esc(v)}</li>`).join("")}</ul>` +
-      (o.stav ? `<p class="ko-stav">Údaje: ${esc(o.stav)}</p>` : "") +
-      (o.r.length ? `<h4>Zápisy z matrik</h4><div class="mini-zapisy">${o.r.map(miniZapis).join("")}</div>` : "");
-    $("#osoba").hidden = false;
-    $("#osoba").scrollTop = 0;
+    if (D.osoby[k]) jdi("#letokruh/" + k);
   },
 };
-const ZAP = Object.fromEntries(D.zapisy.map(z => [z.klic, z]));
-function miniZapis(klic) {
-  const z = ZAP[klic];
-  if (!z) return "";
-  return `<button class="mini-zapis" data-zapis="${esc(klic)}">${z.w ? `<img src="zapisy/n/${esc(klic)}.jpg" alt="" loading="lazy">` : ""}` +
-    `<span><b>${z.rok} · ${esc(z.druh)}</b><br>${esc(z.nazev)}</span></button>`;
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest && e.target.closest("[data-zapis]");
-  if (b) jdi("#zapisy/" + b.dataset.zapis);
-});
 
 /* ---------- mapa předků (obrázek se stáhne, až když ji někdo otevře) ---------- */
 const mapa = {
   init() {
-    this.zoom = new Zoom($("#mp-plocha"), { maxZoom: 9, pad: 10 });
+    this.zoom = new Zoom($("#mp-plocha"), { maxZoom: 12, pad: 10 });
+    // Středy a velikosti výřezů jsou podíly rozměrů plakátu A3.
+    const mista = { lisice: [.655, .231, .35, .25], kosmonosy: [.217, .565, .35, .25], les: [.388, .105, .29, .21] };
+    for (const b of $$("[data-misto]")) b.addEventListener("click", () => this.zoom.vyrez(...mista[b.dataset.misto]));
     this.zoom.setContent($("#mp-plocha .obsah-zoom"), D.mapa.w, D.mapa.h);
   },
   ukaz() { if (!$("#mp-img").getAttribute("src")) $("#mp-img").src = D.mapa.src; },
@@ -212,21 +426,37 @@ const mapa = {
 const kniha = {
   strana: 1, ukazana: 0,
   init() {
+    this.strana = clamp(Number(nacti("strana")) || 1, 1, D.kniha.stran);
+    this.pokracovat();
     this.img = $("#kn-img");
     this.obal = $("#kn-plocha .obsah-zoom");
-    this.zoom = new Zoom($("#kn-plocha"), { maxZoom: 6, onSwipe: d => this.jdi(this.strana + d) });
+    this.zoom = new Zoom($("#kn-plocha"), { maxZoom: 8, onSwipe: d => this.jdi(this.strana + d) });
     this.img.addEventListener("load", () => this.zoom.setContent(this.obal, this.img.naturalWidth, this.img.naturalHeight));
     $("#kn-pred").addEventListener("click", () => this.jdi(this.strana - 1));
     $("#kn-dal").addEventListener("click", () => this.jdi(this.strana + 1));
-    $("#kn-obsah-seznam").innerHTML = D.kniha.obsah.map(o =>
-      `<li><button data-strana="${o.strana}"><span class="c">${o.n}.</span><span>${esc(o.nazev)}</span><span class="s">str. ${o.tisk}</span></button></li>`).join("");
+    $("#kn-obsah-seznam").innerHTML = [{n:"", nazev:"Začít od obálky", strana:1}, ...D.kniha.obsah].map(o =>
+      `<li><button data-strana="${o.strana}"><span class="c">${o.n ? o.n+"." : "↶"}</span><span>${esc(o.nazev)}</span><span class="s">${o.tisk ? "str. "+o.tisk : ""}</span></button></li>`).join("");
     $("#kn-obsah-seznam").addEventListener("click", e => {
       const b = e.target.closest("[data-strana]");
-      if (b) { $("#kn-obsah").hidden = true; this.jdi(+b.dataset.strana); }
+      if (b) { $("#kn-obsah").close(); this.jdi(+b.dataset.strana); }
     });
-    $("#kn-obsah-tl").addEventListener("click", () => { $("#kn-obsah").hidden = false; });
-    $("#kn-obsah-zavrit").addEventListener("click", () => { $("#kn-obsah").hidden = true; });
-    $("#kn-obsah").addEventListener("click", e => { if (e.target.id === "kn-obsah") $("#kn-obsah").hidden = true; });
+    const strana = $("#kn-strana");
+    strana.max = D.kniha.stran - 4;
+    strana.placeholder = "1–" + strana.max;
+    $("#kn-skok").addEventListener("submit", e => {
+      e.preventDefault();
+      $("#kn-obsah").close();
+      this.jdi(Number(strana.value) + 2);
+    });
+    $("#kn-obsah-tl").addEventListener("click", () => {
+      strana.value = "";
+      otevriOkno($("#kn-obsah"));
+    });
+    $("#kn-obsah-zavrit").addEventListener("click", () => { $("#kn-obsah").close(); });
+  },
+  pokracovat() {
+    $("#kn-pokracovat").textContent = this.strana > 2 && this.strana < D.kniha.stran - 1
+      ? "Pokračovat na str. " + (this.strana - 2) : "Čtení a listování";
   },
   popis(n) {
     const N = D.kniha.stran;
@@ -235,14 +465,17 @@ const kniha = {
     if (n === 2 || n === N - 1) return "prázdná strana";
     return `strana ${n - 2} z ${N - 4}`;
   },
-  jdi(n, zapsat = true) {
+  jdi(n) {
     n = clamp(Math.round(n) || 1, 1, D.kniha.stran);
     this.strana = n;
-    if (zapsat) history.replaceState(history.state, "", "#knizka/" + n);
+    history.replaceState(history.state, "", "#knizka/" + n);
     if (n === this.ukazana) return;
     this.ukazana = n;
     const src = i => `kniha/${String(i).padStart(3, "0")}.jpg`;
+    this.img.alt = "Odkud jsme – " + this.popis(n);
     this.img.src = src(n);
+    uloz("strana", n);
+    this.pokracovat();
     $("#kn-cislo").textContent = this.popis(n);
     $("#kn-pred").disabled = n <= 1;
     $("#kn-dal").disabled = n >= D.kniha.stran;
@@ -250,20 +483,19 @@ const kniha = {
   },
 };
 
-/* ---------- seznamy zápisů a fotek ---------- */
+/* ---------- Zápisy, mapy a fotografie ---------- */
 function seznamy() {
-  $("#zap-seznam").innerHTML = D.zapisy.map(z =>
-    `<button class="kz" data-zapis="${esc(z.klic)}">` +
-    (z.w ? `<img src="zapisy/n/${esc(z.klic)}.jpg" alt="" loading="lazy">` : `<span class="bez">Snímek tohoto zápisu je jen v archivu</span>`) +
-    `<span class="kz-t"><span class="kz-rok">${z.rok}</span><span class="kz-druh">${esc(z.druh)}</span><span class="kz-n">${esc(z.nazev)}</span></span></button>`).join("");
-  const karta = (f, i) => `<button class="kz" data-foto="${i}"><img src="${esc(f.n)}" alt="" loading="lazy">` +
-    `<span class="kz-t"><span class="kz-n">${esc(f.nazev)}</span></span></button>`;
-  $("#mapy-seznam").innerHTML = D.mapy.map((f, i) => karta(f, i)).join("");
-  $("#fotky-seznam").innerHTML = D.fotky.map((f, i) => karta(f, D.mapy.length + i)).join("");
-  document.addEventListener("click", e => {
-    const b = e.target.closest && e.target.closest("[data-foto]");
-    if (b) jdi("#mapy/" + b.dataset.foto);
+  filtr("zap", D.zapisy, z => [z.rok,z.druh,z.nazev,z.cs,...z.osoby.map(k => D.osoby[k]?.n)].join(" "), zapisy => {
+    prohlizec.vysledky = zapisy;
+    $("#zap-seznam").innerHTML = zapisy.map(z =>
+      `<a class="kz" href="#zapisy/${esc(z.klic)}">` +
+      (z.w ? `<img src="zapisy/n/${esc(z.klic)}.jpg" alt="" loading="lazy">` : `<span class="bez">Snímek je jen v archivu</span>`) +
+      `<span class="kz-t"><span class="kz-rok">${z.rok}</span><span class="kz-druh">${esc(z.druh)}</span><span class="kz-n">${esc(z.nazev)}</span></span></a>`).join("");
   });
+  const karta = (f,i) => `<a class="kz" href="#mapy/${i}"><img src="${esc(f.n)}" alt="" loading="lazy">
+    <span class="kz-t"><span class="kz-n">${esc(f.nazev)}</span></span></a>`;
+  $("#mapy-seznam").innerHTML = D.mapy.map(karta).join("");
+  $("#fotky-seznam").innerHTML = D.fotky.map((f,i) => karta(f,D.mapy.length + i)).join("");
 }
 
 /* ---------- prohlížeč jednoho zápisu, mapy nebo fotky ---------- */
@@ -272,35 +504,42 @@ const prohlizec = {
     this.el = $("#prohlizec");
     this.obsah = $("#pr-obsah");
     this.zoom = new Zoom($("#pr-plocha"), { maxZoom: 10, onSwipe: d => this.posun(d) });
+    this.el.addEventListener("cancel", e => { e.preventDefault(); zpet("#" + this.druh); });
     $("#pr-zavrit").addEventListener("click", () => zpet("#" + this.druh));
     $("#pr-pred").addEventListener("click", () => this.posun(-1));
     $("#pr-dal").addEventListener("click", () => this.posun(1));
   },
-  seznam(druh) { return druh === "zapisy" ? D.zapisy : [...D.mapy, ...D.fotky]; },
+  seznam(druh) {
+    if (druh === "mapy") return [...D.mapy, ...D.fotky];
+    return history.state?.zVysledku && this.vysledky.length ? this.vysledky : D.zapisy;
+  },
+  najdi(druh, arg) {
+    return this.seznam(druh).findIndex((z,i) => druh === "zapisy" ? z.klic === arg : String(i) === arg);
+  },
   otevri(druh, arg) {
     const sez = this.seznam(druh);
-    const i = druh === "zapisy" ? sez.findIndex(z => z.klic === arg) : +arg;
-    if (!sez[i]) { this.skryj(); return; }
+    const i = this.najdi(druh, arg);
     this.druh = druh; this.i = i;
     const z = sez[i];
-    this.el.hidden = false;
-    document.body.style.overflow = "hidden";
-    $("#pr-nadpis").textContent = druh === "zapisy" ? `${z.rok} · ${z.nazev}` : z.nazev;
+    $(".pr-telo").classList.toggle("bez-snimku", !z.w);
+    $(".pr-telo").classList.toggle("foto", druh === "mapy");
+    otevriOkno(this.el);
+    $("#pr-nadpis").textContent = druh === "zapisy" ? `Matrika · ${z.rok}` :
+      i < D.mapy.length ? z.nazev : "Fotky a mapy";
     $("#pr-cislo").textContent = `${i + 1} z ${sez.length}`;
     $("#pr-pred").disabled = i === 0;
     $("#pr-dal").disabled = i === sez.length - 1;
     if (z.w) {
       const src = druh === "zapisy" ? `zapisy/${z.klic}.jpg` : z.src;
       const tl = Math.max(3, z.w / 260);
-      this.obsah.innerHTML = `<img src="${esc(src)}" alt="">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
+      this.obsah.innerHTML = `<img src="${esc(src)}" alt="${esc(z.nazev)}">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
         `<span class="ram" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%;` +
         `border-width:${tl}px;border-radius:${tl * 2}px"></span>`).join("");
       this.zoom.setContent(this.obsah, z.w, z.h);
     } else {
       this.obsah.innerHTML = "";
-      this.zoom.setContent(this.obsah, 1, 1);
     }
-    $("#pr-plocha").classList.toggle("prazdna", !z.w);
+
     $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : textFotky(z);
     $("#pr-text").scrollTop = 0;
   },
@@ -309,20 +548,15 @@ const prohlizec = {
     const i = clamp(this.i + d, 0, sez.length - 1);
     if (i !== this.i) jdi(`#${this.druh}/${this.druh === "zapisy" ? sez[i].klic : i}`, true);
   },
-  skryj() {
-    if (!this.el || this.el.hidden) return;
-    this.el.hidden = true;
-    document.body.style.overflow = "";
-  },
 };
 function textZapisu(z) {
   const osoby = z.osoby.filter(k => D.osoby[k]).map(k =>
     `<a href="#letokruh/${k}">${esc(D.osoby[k].n)}<small>${esc(D.osoby[k].vztah)}</small></a>`).join("");
-  return `<h4>Co v zápisu stojí</h4><p class="pr-cs">${esc(z.cs)}</p>` +
+  return `<h4>${esc(z.nazev)}</h4><p class="pr-cs">${esc(z.cs)}</p>` +
     (z.w && z.ramy && z.ramy.length ? `<p class="pr-mala">Zápis je na snímku orámovaný oranžově.</p>` : "") +
     (osoby ? `<h4>Koho se týká</h4><div class="osoby-zapisu">${osoby}</div>` : "") +
-    (z.orig ? `<details><summary>Přepis, jak to farář napsal</summary><div class="orig">${esc(z.orig)}</div></details>` : "") +
-    `<p class="pr-mala" style="margin-top:16px">Pramen: ${esc(z.pramen)}` +
+    (z.orig ? `<details><summary>Původní znění zápisu</summary><div class="orig">${esc(z.orig)}</div></details>` : "") +
+    `<p class="pr-mala">${!z.w ? "Snímek tohoto zápisu je jen v archivu. " : ""}Pramen: ${esc(z.pramen)}` +
     (z.odkaz ? ` · <a href="${esc(z.odkaz)}" target="_blank" rel="noopener">celý snímek v archivu</a>` : "") + `</p>`;
 }
 function textFotky(f) {
@@ -342,24 +576,25 @@ document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-zoom]");
   if (b) { const z = zoomPro(b); if (z) z.step(+b.dataset.zoom); }
 });
+
 document.addEventListener("keydown", e => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
-  const pr = !prohlizec.el.hidden;
-  const z = pr ? prohlizec.zoom : aktualni === "knizka" ? kniha.zoom : aktualni === "letokruh" ? letokruh.zoom : aktualni === "mapa" ? mapa.zoom : null;
-  if (e.key === "Escape") {
-    if (!$("#kn-obsah").hidden) $("#kn-obsah").hidden = true;
-    else if (pr) zpet("#" + prohlizec.druh);
-    else if (aktualni === "letokruh" && !$("#osoba").hidden) zpet("#letokruh");
-  } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input") || $("#kn-obsah").open || $("#osoba").open) return;
+  const pr = prohlizec.el.open;
+  const z = pr ? prohlizec.zoom : zoomPro($(".pohled.aktivni"));
+  if (e.key === "Escape" && !pr && aktualni !== "domu") jdi("#");
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     const d = e.key === "ArrowRight" ? 1 : -1;
-    if (pr) prohlizec.posun(d); else if (aktualni === "knizka") kniha.jdi(kniha.strana + d);
-  } else if ((e.key === "+" || e.key === "=") && z) z.step(1);
-  else if (e.key === "-" && z) z.step(-1);
+    if (pr) prohlizec.posun(d);
+    else if (aktualni === "knizka") kniha.jdi(kniha.strana + d);
+  } else if (z && (e.key === "+" || e.key === "=")) z.step(1);
+  else if (z && e.key === "-") z.step(-1);
+  else if (z && e.key === "0") z.fit();
 });
 
 letokruh.init();
 mapa.init();
 kniha.init();
 prohlizec.init();
+seznamOsob();
 seznamy();
 route();

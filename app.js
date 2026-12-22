@@ -183,7 +183,7 @@ function route(zHistorie = false) {
   const detail = (aktualni === "rodina" || aktualni === "letokruh") && D.osoby[+arg];
   if (!detail) $("#osoba").close();
   if (aktualni !== "knizka") $("#kn-obsah").close();
-  const galerie = (v === "zapisy" || misto === "mapy") && arg && prohlizec.najdi(v, arg) >= 0;
+  const galerie = (v === "zapisy" || misto === "mapy" || v === "pohlednice") && arg && prohlizec.najdi(v, arg) >= 0;
   if (!galerie) prohlizec.el.close();
   for (const p of pohledy) p.classList.toggle("aktivni", p === pohled);
   if (zmena && aktualni === "domu") {
@@ -193,6 +193,10 @@ function route(zHistorie = false) {
   if (aktualni === "mapa") mapa.ukaz();
   if (aktualni === "knizka") kniha.jdi(+arg || kniha.strana);
   if (aktualni === "pribehy") pribeh(arg);
+  if (aktualni === "mapy" && !galerie && !$("#les-ukazka").childElementCount)
+    $("#les-ukazka").innerHTML = ukazkaPohlednic(["hostinec", "skola", "pozdrav"]);
+  if (aktualni === "pohlednice" && !galerie && !$("#les-seznam").childElementCount)
+    $("#les-seznam").innerHTML = POHLEDNICE.map(f => kartaPohlednice(f, true)).join("");
   if (galerie) prohlizec.otevri(v, arg);
   if (zmena && !zHistorie) zoomPro(pohled)?.fit();
 
@@ -385,7 +389,7 @@ const PRIBEHY = [
   },
   {
     id: "krasny-les", nazev: "Pozdrav z Krásného Lesa", misto: "Krásný Les u Frýdlantu · 1902 až 1953",
-    foto: "13be76f10f", obec: "krasny-les", lide: [2, 6], zapisy: [],
+    foto: "13be76f10f", pohlednice: ["pozdrav", "skola", "skola-orbis"], obec: "krasny-les", lide: [2, 6], zapisy: [],
     prameny: [["pohlednice", "Prohlédnout staré pohlednice Krásného Lesa"], ["les", "Zastávka a škola v historii obce (PDF, strana 4)"]],
     text: [
       "Na starých pohlednicích se Krásný Les jmenuje Schönwald. Jedna z nich putovala poštou v roce 1917. Vedle sebe se na ni vešly zastávka, Neumannův mlýn, kostel se školou i kousek vesnice.",
@@ -409,6 +413,7 @@ function pribeh(id) {
     <figcaption>${esc(fotka.nazev)}${fotka.id === "posta" ? " · Hohenlimburg v Německu, kočí Beckmann" : ""} · ${esc(fotka.kredit)} ${fotka.odkaz ? `<a href="${esc(fotka.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</figcaption></figure>` : "";
   $("#pribeh").innerHTML = `<p class="kdy">${p.misto}</p><h3>${p.nazev}</h3>
     ${p.text.map(t => `<p>${t.replace(/(^|\s)([vksuzoai]) /gi, "$1$2\u00a0")}</p>`).join("")}
+    ${p.pohlednice ? ukazkaPohlednic(p.pohlednice) : ""}
     ${obrazek}
     ${dalsi ? `<a class="tl hlavni" href="#pribehy/${dalsi.id}">Další příběh ${SIPKA}</a>` : '<a class="tl hlavni" href="#">Zpátky domů</a>'}
     ${p.obec ? odkazObce(p.obec) : ""}
@@ -519,6 +524,45 @@ const kniha = {
   },
 };
 
+/* ---------- Pohlednice z Krásného Lesa ---------- */
+$("#les-zpet").addEventListener("click", () => zpet("#mapy"));
+function kartaPohlednice(f, sPopisem = false) {
+  return `<a class="kz pohlednice" href="#pohlednice/${f.id}">
+    <span class="pohlednice-ram">
+      <img src="${esc(f.src)}" width="${f.w}" height="${f.h}" alt="" loading="lazy" referrerpolicy="no-referrer">
+      <span class="bez" hidden>Obrázek se nenačetl. Klepni pro další pokus.</span>
+    </span>
+    <span class="kz-t"><span class="kz-rok">${esc(f.kdy)}</span>
+    <span class="kz-n">${esc(f.nazev)}</span>
+    ${sPopisem ? `<span class="pohlednice-popis">${esc(f.popis)}</span>` : ""}</span></a>`;
+}
+function ukazkaPohlednic(ids) {
+  return `<div class="les-ukazka"><div class="mrizka">${ids.map(id =>
+    kartaPohlednice(POHLEDNICE.find(f => f.id === id))).join("")}</div>
+    <a class="tl hlavni" href="#pohlednice">Prohlédnout všech ${POHLEDNICE.length} snímků${SIPKA}</a>
+    <small>Ze sbírky Rostislava Jelínka</small></div>`;
+}
+function textPohlednice(f) {
+  return `<h4 class="les-nazev">${esc(f.nazev)}</h4><div class="kz-rok">${esc(f.kdy)}</div>
+    <p class="pr-cs">${esc(f.popis)}</p>
+    <p class="pr-mala">${f.kredit ? esc(f.kredit) + " · " : ""}
+      <a href="${PRAMENY.pohlednice}" target="_blank" rel="noopener noreferrer">Sbírka Rostislava Jelínka</a></p>`;
+}
+// Když se původní web zrovna neozve, zůstanou dostupné popis, zdroj i listování.
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  if (img.closest(".pohlednice-ram")) {
+    img.hidden = true;
+    img.nextElementSibling.hidden = false;
+  } else if (img.closest("#pr-obsah") && prohlizec.druh === "pohlednice") {
+    $(".pr-telo").classList.add("bez-snimku");
+    $("#pr-text").insertAdjacentHTML("afterbegin", `<p role="status">Obrázek se nepodařilo načíst.</p>
+      <button class="tl" id="les-znovu">Zkusit znovu</button>`);
+    $("#les-znovu").onclick = () => prohlizec.otevri("pohlednice", POHLEDNICE[prohlizec.i].id);
+  }
+}, true);
+
 /* ---------- Zápisy, mapy a fotografie ---------- */
 function seznamy() {
   filtr("zap", D.zapisy, z => [z.rok,z.druh,z.nazev,z.cs,...z.osoby.map(k => D.osoby[k]?.n)].join(" "), zapisy => {
@@ -534,7 +578,6 @@ function seznamy() {
   $("#fotky-seznam").innerHTML = D.fotky.map((f,i) => karta(f, "#mapy/" + (D.mapy.length + i))).join("");
   $("#album-seznam").innerHTML = ALBUM.map(f => karta(f, "#album/" + f.id)).join("");
   $("#dalsi-fotky").innerHTML = [
-    ["pohlednice", "Krásný Les", "Pohlednice od roku 1899 se školou, zastávkou a mlýnem"],
     ["lisice", "Lišice a Lišičky", "Fotky obou vsí a vzpomínka na rok 1937 · PDF"],
     ["namesti", "Kosmonosy", "Náměstí na starých fotografiích"],
     ["lovcice", "Lovčice", "Náves a pohled do kostela · PDF"]
@@ -566,6 +609,7 @@ const prohlizec = {
   },
   seznam(druh) {
     if (druh === "promeny") return PROMENY;
+    if (druh === "pohlednice") return POHLEDNICE;
     if (druh === "album") return ALBUM;
     if (druh === "mapy") return [...D.mapy, ...D.fotky];
     return history.state?.zVysledku && this.vysledky.length ? this.vysledky : D.zapisy;
@@ -596,16 +640,17 @@ const prohlizec = {
     $(".pr-telo").classList.toggle("foto", druh === "mapy" || druh === "album");
     $("#pr-obdobi").hidden = druh !== "promeny";
     $(".pr-telo").classList.toggle("porovnat", druh === "promeny");
+    $(".pr-telo").classList.toggle("les", druh === "pohlednice");
     otevriOkno(this.el);
     $("#pr-nadpis").textContent = druh === "zapisy" ? `Matrika · ${z.rok}` :
-      druh === "album" ? "Staré fotky" : druh === "promeny" || i < D.mapy.length ? z.nazev : "Fotky a mapy";
+      druh === "album" ? "Staré fotky" : druh === "mapy" && i >= D.mapy.length ? "Fotky a mapy" : z.nazev;
     $("#pr-cislo").textContent = `${i + 1} z ${sez.length}`;
     $("#pr-pred").disabled = i === 0;
     $("#pr-dal").disabled = i === sez.length - 1;
     if (z.w) {
       const src = druh === "zapisy" ? `zapisy/${z.klic}.jpg` : z.src;
       const tl = Math.max(3, z.w / 260);
-      this.obsah.innerHTML = `<img src="${esc(src)}" alt="${esc(z.nazev)}">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
+      this.obsah.innerHTML = `<img referrerpolicy="no-referrer" src="${esc(src)}" alt="${esc(z.nazev)}">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
         `<span class="ram" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%;` +
         `border-width:${tl}px;border-radius:${tl * 2}px"></span>`).join("");
       if (druh === "promeny") {
@@ -622,7 +667,8 @@ const prohlizec = {
       this.obsah.innerHTML = "";
     }
 
-    $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : druh === "promeny" ? textObce(z) : textFotky(z);
+    $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : druh === "promeny" ? textObce(z) :
+      druh === "pohlednice" ? textPohlednice(z) : textFotky(z);
     $("#pr-text").scrollTop = 0;
   },
   posun(d) {
@@ -658,7 +704,8 @@ function zdrojeSnimku() {
 }
 function textObce(z) {
   return `<p class="pr-cs">${esc(z.popis)}</p>
-    <div class="mini-zapisy">${odkazPribehu(z.pribeh)}${radek(z.osoba, "rodina", vztahy[z.osoba])}</div>
+    <div class="mini-zapisy">${z.id === "krasny-les" ? `<a class="radek" href="#pohlednice">Staré pohlednice${SIPKA}</a>` : ""}
+      ${odkazPribehu(z.pribeh)}${radek(z.osoba, "rodina", vztahy[z.osoba])}</div>
     ${zdrojeSnimku()}`;
 }
 function textFotky(f) {

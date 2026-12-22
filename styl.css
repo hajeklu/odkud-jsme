@@ -390,3 +390,49 @@ dialog::backdrop { background:#231f16a6 }
 }
 #pribeh figcaption a { text-decoration:underline; display:inline }
 #pribeh .tl + .radek { margin-top:.5em }
+
+/* Celé pohlednice včetně rukopisu a označení sbírky */
+.pohlednice-ram { display:grid; place-items:center; aspect-ratio:1.55; padding:7px; background:var(--plocha); min-width:0 }
+.pohlednice-ram img { width:100%; height:100%; min-height:0; aspect-ratio:auto; object-fit:contain }
+.pohlednice-ram .bez { aspect-ratio:auto }
+.pohlednice .kz-rok,.les .kz-rok { display:block; font-size:.94rem; margin-bottom:5px }
+.pohlednice .kz-n { font: bold 1.24rem/1.2 var(--serif); color:var(--zelena) }
+.pohlednice-popis { display:block; margin-top:.4em }
+.les-ukazka .mrizka { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:12px }
+.les-ukazka small { display:inline-block; margin:.6em 0 .6em .7em; color:var(--text2); font-size:.92em }
+#les-seznam { margin-bottom:1.2em }
+#pribeh .les-ukazka .mrizka { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#pribeh .les-ukazka .pohlednice:first-child { grid-column:1/-1 }
+#pribeh .les-ukazka .pohlednice:first-child img { max-width:575px }
+#pribeh .les-ukazka .pohlednice:first-child .pohlednice-ram { aspect-ratio:auto }
+#pribeh .les-ukazka small { display:block; margin:0 }
+.pr-telo.les .pr-text { width:clamp(335px,34%,560px) }
+.pr-telo.les .pr-cs { margin-top:.4em }
+@media(max-width:900px) and (orientation:portrait) {
+  .pr-telo.les .snimek { height:57% }
+  .pr-telo.les .pr-text { width:auto }
+}
+@media(max-width:700px) {
+  .les-ukazka .mrizka,#pribeh .les-ukazka .mrizka { grid-template-columns:minmax(0,1fr) }
+  .les-ukazka .tl { width:100%; padding-inline:8px }
+  .les-ukazka small { margin-left:0 }
+  #les-ukazka .pohlednice:not(:first-child) { flex-direction:row; align-items:center }
+  #les-ukazka .pohlednice:not(:first-child) .pohlednice-ram { flex:0 0 34%; padding:3px }
+  #les-ukazka .pohlednice:not(:first-child) .kz-t { min-width:0; font-size:.9rem; padding:10px }
+  #les-ukazka .pohlednice:not(:first-child) .kz-n { font-size:1.08rem }
+  .pr-telo.les .pr-text { width:auto }
+  .les-ukazka .kz-t { padding:10px 14px 14px }
+}
+@media(max-width:900px) and (orientation:landscape) {
+  .pr-telo.les .pr-text { width:44% }
+}
+@media(max-height:570px) and (orientation:landscape) {
+  .pr-telo.les .pr-text { padding:10px }
+}
+.les-nazev { display:none }
+@media (max-height:570px) and (orientation:portrait) {
+  .prohlizec:has(.pr-telo.les) .lista h2 { white-space:normal; font-size:18px }
+}
+@media (max-height:570px) and (orientation:landscape) {
+  .les-nazev { display:block }
+}

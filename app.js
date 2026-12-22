@@ -1,5 +1,5 @@
 "use strict";
-/* Web pro babičku. Všechna data pocházejí z veřejného indexu. */
+/* Web pro babičku. Rodokmen pochází z veřejného indexu, nové snímky z alba. */
 const D = window.DATA;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -176,13 +176,14 @@ function otevriOkno(el) {
 }
 function route(zHistorie = false) {
   const [v, arg] = location.hash.slice(1).split("/");
-  const pohled = pohledy.find(p => p.id === "v-" + v) || $("#v-domu");
+  const misto = v === "promeny" || v === "album" ? "mapy" : v;
+  const pohled = pohledy.find(p => p.id === "v-" + misto) || $("#v-domu");
   const zmena = pohled.id !== "v-" + aktualni;
   aktualni = pohled.id.slice(2);
   const detail = (aktualni === "rodina" || aktualni === "letokruh") && D.osoby[+arg];
   if (!detail) $("#osoba").close();
   if (aktualni !== "knizka") $("#kn-obsah").close();
-  const galerie = (v === "zapisy" || v === "mapy") && arg && prohlizec.najdi(v, arg) >= 0;
+  const galerie = (v === "zapisy" || misto === "mapy") && arg && prohlizec.najdi(v, arg) >= 0;
   if (!galerie) prohlizec.el.close();
   for (const p of pohledy) p.classList.toggle("aktivni", p === pohled);
   if (zmena && aktualni === "domu") {
@@ -309,7 +310,7 @@ $("#osoba").addEventListener("cancel", e => { e.preventDefault(); zavriOsobu(); 
 const PRIBEHY = [
   {
     id: "postak", nazev: "Dva Josefové v jednom domě", misto: "Kosmonosy · 1908",
-    foto: "ea249cfbb9", lide: [2, 4, 5, 10, 3], zapisy: ["kosmonosy_krest_josef_kanka_1908", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
+    foto: "ea249cfbb9", obec: "kosmonosy", lide: [2, 4, 5, 10, 3], zapisy: ["kosmonosy_krest_josef_kanka_1908", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
     text: [
       "Babičko, když se tvůj tatínek 23. května 1908 v sedm ráno narodil, jeden Josef Kaňka už v domě číslo 179 bydlel. Byl to jeho tatínek, tvůj dědeček.",
       "U staršího Josefa stojí v matrice zvláštní slovo „postilion“. Byl to poštovní kočí. Ve stejném domě v Kosmonosích bydlel i švec Josef Křelina, tatínek tvé babičky Žofie.",
@@ -318,7 +319,7 @@ const PRIBEHY = [
   },
   {
     id: "svatba", nazev: "Z Lišic na svatbu do Bydžova", misto: "Lišice a Nový Bydžov · 1922",
-    foto: "180372a007", lide: [6, 7, 14], zapisy: ["novy_bydzov_snatek_vaclav_kolbaba_anna_janatova_1922"],
+    foto: "180372a007", obec: "novy-bydzov", lide: [6, 7, 14], zapisy: ["novy_bydzov_snatek_vaclav_kolbaba_anna_janatova_1922"],
     text: [
       "Václav Kolbaba bydlel v Lišicích v čísle 54, Anna Janatová v čísle 67. Oba se ve vsi narodili. Za svatbou se ale tvoji prarodiče z maminčiny strany vydali až do Nového Bydžova.",
       "Dne 4. března 1922 se vzali na úřadě. V oddací knize stojí u obou, že byli bez vyznání. Anně šel za svědka její tatínek František Janata.",
@@ -327,7 +328,7 @@ const PRIBEHY = [
   },
   {
     id: "vandrovni-knizka", nazev: "V sedmnácti na vandr", misto: "Lovčice · 1851",
-    foto: "161880bcc9", lide: [24, 25], zapisy: ["lovcice_krest_vaclav_kolbaba_1833", "lovcice_snatek_vaclav_kolbaba_anna_hladikova_1864"],
+    foto: "161880bcc9", obec: "lovcice", prameny: [["lovcice", "Lovčická náves a kostel (PDF, strany 12 a 13)"]], lide: [24, 25], zapisy: ["lovcice_krest_vaclav_kolbaba_1833", "lovcice_snatek_vaclav_kolbaba_anna_hladikova_1864"],
     text: [
       "Václav Kolbaba, dědeček tvého dědečka Václava, se narodil pár dní před Vánocemi roku 1833 v Lovčicích. K jeho křtu se někdo v matrice vrátil ještě o sedmnáct let později.",
       "Německy připsal, že si Václav 14. května 1851 vyzvedl křestní list kvůli vandrovní knížce. Takovou knížku s sebou nosili tovaryši, když se vydali za prací a zkušenostmi.",
@@ -336,7 +337,7 @@ const PRIBEHY = [
   },
   {
     id: "podpis", nazev: "Podpis pod svatebním zápisem", misto: "Lovčice · 1871",
-    foto: "a5e29e72cc", lide: [48, 24], zapisy: ["lovcice_snatek_jiri_skolnik_anna_kolbabova_1871"],
+    foto: "a5e29e72cc", obec: "lovcice", lide: [48, 24], zapisy: ["lovcice_snatek_jiri_skolnik_anna_kolbabova_1871"],
     text: [
       "Většinu jmen v matrice zapsal farář. Na jedné stránce ale můžeš vidět, jak své jméno psal sám tvůj předek Josef Kolbaba.",
       "Na prvního máje roku 1871 se v Lovčicích vdávala jeho dcera Anna, sestra ševce Václava. Bylo jí třiadvacet let a ke svatbě s Jiřím Školníkem ještě potřebovala tatínkův souhlas.",
@@ -345,7 +346,7 @@ const PRIBEHY = [
   },
   {
     id: "ovcak", nazev: "U mistra ovčáckého", misto: "Katusice · 1869",
-    foto: "5e8011b351", lide: [4, 8, 9, 18], zapisy: ["katusice_krest_josef_kanka_1869", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
+    foto: "5e8011b351", obec: "katusice", lide: [4, 8, 9, 18], zapisy: ["katusice_krest_josef_kanka_1869", "kosmonosy_snatek_josef_kanka_zofie_krelinova_1900"],
     text: [
       "Kdyby ses vydala za svým dědečkem Josefem Kaňkou do jeho rodiště, hledala bys v Katusicích číslo 5. Byl to panský dvůr. Josef se tam narodil v devět ráno 27. listopadu 1869.",
       "Jeho tatínek Pavel Kaňka sloužil na dvoře jako čeledín. A tatínek jeho maminky Anny, Václav Modrák, měl na starosti panské ovce. Farář ho zapsal jako mistra ovčáckého.",
@@ -354,11 +355,43 @@ const PRIBEHY = [
   },
   {
     id: "janatovi", nazev: "Tři generace v čísle deset", misto: "Lišice · 1817 až 1838",
-    foto: "f24a9f5624", lide: [114, 115, 57, 28], zapisy: ["lovcice_snatek_matej_janata_katerina_kuncova_1817", "lisice_krest_jan_janata_1838"],
+    foto: "f24a9f5624", obec: "lisice", lide: [114, 115, 57, 28], zapisy: ["lovcice_snatek_matej_janata_katerina_kuncova_1817", "lisice_krest_jan_janata_1838"],
     text: [
       "V květnu roku 1817 si Matěj Janata vzal Kateřinu Kuncovou. Bylo mu pětatřicet a v matrice ho zapsali jako „propuštěného vojáka“. Kateřině bylo devětadvacet. Manželé bydleli v Lišicích v domku číslo 10.",
       "O necelých jednadvacet let později se totéž číslo objevilo u narození jejich vnuka Jana. Jeho maminka se jmenovala Magdalena Janatová. Místo pro jméno otce zůstalo v matrice prázdné.",
       "Ke křtu šly tři sousedky z Lišic. Místo jejich podpisů můžeš v zápisu dodnes vidět křížky."
+    ]
+  },
+  {
+    id: "dostavnik", nazev: "Čtyřicet minut dostavníkem", misto: "Kosmonosy · 1908 až 1914",
+    album: "posta", obec: "kosmonosy", lide: [4, 2, 3], zapisy: ["kosmonosy_krest_josef_kanka_1908"],
+    prameny: [["posta", "Jízdní řád ze sbírky Poštovního muzea"], ["namesti", "Kosmonoské náměstí na starých fotografiích"]],
+    text: [
+      "Babičko, kdybys v roce 1914 vystoupila z vlaku na nádraží Josefův Důl–Kosmonosy, mohla ses do Kosmonos svézt s poštou. Vedle zásilek se do dostavníku vešlo i pár cestujících.",
+      "V jízdním řádu ze srpna toho roku má dostavník číslo 2049. Od nádraží vyjížděl čtyřikrát denně a stejný počet jízd měl i zpátky. Jedna cesta trvala čtyřicet minut.",
+      "Kdo seděl na kozlíku, jízdní řád neříká. Víme ale, že už o šest let dřív pracoval v Kosmonosích jako poštovní kočí tvůj dědeček Josef Kaňka. Jestli jezdil právě na téhle lince, nevíme.",
+      "A pošta se v rodině objevila ještě jednou. V roce 1966 je jako poštovní doručovatelka zapsaná tvoje maminka Emilie."
+    ]
+  },
+  {
+    id: "lisice", nazev: "Tisíc padesát švestek", misto: "Lišice a Lišičky · 1937",
+    foto: "180372a007", obec: "lisice", lide: [3, 6, 7], zapisy: ["novy_bydzov_snatek_vaclav_kolbaba_anna_janatova_1922"],
+    prameny: [["lisice", "Lišice a Lišičky v Chlumeckých listech (PDF, strana 7)"], ["obce", "Pohledy z Lišic a Lovčic (PDF, strany 10 a 11)"]],
+    text: [
+      "Když tvoje maminka Emilie slavila třinácté narozeniny, psal se rok 1937. Z té doby se dochoval popis Lišic a Lišiček. Někdo si dal práci a spočítal i ovocné stromy.",
+      "Nejvíc bylo švestek. Těch napočítali 1 050, skoro dvakrát tolik co jabloní. Hrušní bylo 320 a třešní jen 50. A kdyby ses místo na ovoce zeptala na koně, i na to známe odpověď. Bylo jich 36.",
+      "Kousek od dvoutřídní školy stávala u silnice váha. Poznala bys ji podle malé věžičky. Vybavuješ si ji ještě?"
+    ]
+  },
+  {
+    id: "krasny-les", nazev: "Pozdrav z Krásného Lesa", misto: "Krásný Les u Frýdlantu · 1902 až 1953",
+    foto: "13be76f10f", obec: "krasny-les", lide: [2, 6], zapisy: [],
+    prameny: [["pohlednice", "Prohlédnout staré pohlednice Krásného Lesa"], ["les", "Zastávka a škola v historii obce (PDF, strana 4)"]],
+    text: [
+      "Na starých pohlednicích se Krásný Les jmenuje Schönwald. Jedna z nich putovala poštou v roce 1917. Vedle sebe se na ni vešly zastávka, Neumannův mlýn, kostel se školou i kousek vesnice.",
+      "Vlak tudy tou dobou jezdil teprve patnáct let. Trať z Frýdlantu do Jindřichovic otevřeli v srpnu 1902. Novou školu postavili v roce 1912 a už na pohlednici odeslané o tři roky později ji můžeš vidět.",
+      "V roce 1952 už měl v Krásném Lese domov i tvůj tatínek Josef. Právě tehdy se v obci začal budovat kamenolom. Na leteckém snímku z dalšího roku se můžeš podívat, jak tehdy vesnice vypadala.",
+      "S Krásným Lesem je spojený i tvůj dědeček z maminčiny strany, Václav Kolbaba. Zemřel tu v roce 1980."
     ]
   }
 ];
@@ -370,15 +403,18 @@ function pribeh(id) {
   vyberPribehu.value = p.id;
   const i = PRIBEHY.indexOf(p);
   const dalsi = PRIBEHY[i+1];
-  const fotka = D.fotky.find(f => f.src === "fotky/" + p.foto + ".jpg");
+  const fotka = p.album ? ALBUM.find(f => f.id === p.album) : D.fotky.find(f => f.src === "fotky/" + p.foto + ".jpg");
   const obrazek = fotka ? `<figure>
-    <a href="#mapy/${D.mapy.length + D.fotky.indexOf(fotka)}"><img src="${esc(fotka.src)}" alt="${esc(fotka.nazev)}"></a>
-    <figcaption>${esc(fotka.nazev)} · ${esc(fotka.kredit)} ${fotka.odkaz ? `<a href="${esc(fotka.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</figcaption></figure>` : "";
+    <a href="${p.album ? "#album/" + p.album : "#mapy/" + (D.mapy.length + D.fotky.indexOf(fotka))}"><img src="${esc(fotka.src)}" alt="${esc(fotka.nazev)}"></a>
+    <figcaption>${esc(fotka.nazev)}${fotka.id === "posta" ? " · Hohenlimburg v Německu, kočí Beckmann" : ""} · ${esc(fotka.kredit)} ${fotka.odkaz ? `<a href="${esc(fotka.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</figcaption></figure>` : "";
   $("#pribeh").innerHTML = `<p class="kdy">${p.misto}</p><h3>${p.nazev}</h3>
     ${p.text.map(t => `<p>${t.replace(/(^|\s)([vksuzoai]) /gi, "$1$2\u00a0")}</p>`).join("")}
-    ${dalsi ? `<a class="tl hlavni" href="#pribehy/${dalsi.id}">Další příběh ${SIPKA}</a>` : '<a class="tl hlavni" href="#">Zpátky domů</a>'}
     ${obrazek}
-    <h4>Odkud to víme</h4><div class="mini-zapisy">${p.zapisy.map(miniZapis).join("")}</div>
+    ${dalsi ? `<a class="tl hlavni" href="#pribehy/${dalsi.id}">Další příběh ${SIPKA}</a>` : '<a class="tl hlavni" href="#">Zpátky domů</a>'}
+    ${p.obec ? odkazObce(p.obec) : ""}
+    <h4>Odkud to víme</h4><div class="mini-zapisy">
+      ${(p.prameny || []).map(([k, text]) => `<a class="radek" href="${esc(PRAMENY[k])}" target="_blank" rel="noopener">${text}${SIPKA}</a>`).join("")}
+      ${p.zapisy.map(miniZapis).join("")}</div>
     <h4>Kdo v příběhu vystupuje</h4><div class="radky">${p.lide.filter(k => D.osoby[k]).map(k => radek(k, "rodina", vztahy[k])).join("")}</div>`;
   $("#pribehy-menu").innerHTML = `<h3>Všechny příběhy</h3>` + PRIBEHY.map((j,n) =>
     `<a href="#pribehy/${j.id}" ${j === p ? 'aria-current="page"' : ""}><span>${n+1}.</span>${j.nazev}</a>`).join("");
@@ -492,10 +528,27 @@ function seznamy() {
       (z.w ? `<img src="zapisy/n/${esc(z.klic)}.jpg" alt="" loading="lazy">` : `<span class="bez">Snímek je jen v archivu</span>`) +
       `<span class="kz-t"><span class="kz-rok">${z.rok}</span><span class="kz-druh">${esc(z.druh)}</span><span class="kz-n">${esc(z.nazev)}</span></span></a>`).join("");
   });
-  const karta = (f,i) => `<a class="kz" href="#mapy/${i}"><img src="${esc(f.n)}" alt="" loading="lazy">
+  const karta = (f,i) => `<a class="kz" href="${i}"><img src="${esc(f.n)}" alt="" loading="lazy">
     <span class="kz-t"><span class="kz-n">${esc(f.nazev)}</span></span></a>`;
-  $("#mapy-seznam").innerHTML = D.mapy.map(karta).join("");
-  $("#fotky-seznam").innerHTML = D.fotky.map((f,i) => karta(f,D.mapy.length + i)).join("");
+  $("#mapy-seznam").innerHTML = D.mapy.map((f,i) => karta(f, "#mapy/" + i)).join("");
+  $("#fotky-seznam").innerHTML = D.fotky.map((f,i) => karta(f, "#mapy/" + (D.mapy.length + i))).join("");
+  $("#album-seznam").innerHTML = ALBUM.map(f => karta(f, "#album/" + f.id)).join("");
+  $("#dalsi-fotky").innerHTML = [
+    ["pohlednice", "Krásný Les", "Pohlednice od roku 1899 se školou, zastávkou a mlýnem"],
+    ["lisice", "Lišice a Lišičky", "Fotky obou vsí a vzpomínka na rok 1937 · PDF"],
+    ["namesti", "Kosmonosy", "Náměstí na starých fotografiích"],
+    ["lovcice", "Lovčice", "Náves a pohled do kostela · PDF"]
+  ].map(([k, obec, popis]) => `<a class="radek" href="${esc(PRAMENY[k])}" target="_blank" rel="noopener">
+    <span><b>${obec}</b><small>${popis}</small></span>${SIPKA}</a>`).join("");
+  $("#puvod-nahledu").innerHTML = zdrojeSnimku();
+  const volba = $("#vyber-obec");
+  for (const z of [...PROMENY].sort((a,b) => a.nazev.localeCompare(b.nazev, "cs"))) {
+    volba.add(new Option(z.nazev, z.id));
+  }
+  volba.addEventListener("change", () => {
+    if (volba.value) jdi("#promeny/" + volba.value);
+    volba.value = "";
+  });
 }
 
 /* ---------- prohlížeč jednoho zápisu, mapy nebo fotky ---------- */
@@ -504,17 +557,35 @@ const prohlizec = {
     this.el = $("#prohlizec");
     this.obsah = $("#pr-obsah");
     this.zoom = new Zoom($("#pr-plocha"), { maxZoom: 10, onSwipe: d => this.posun(d) });
-    this.el.addEventListener("cancel", e => { e.preventDefault(); zpet("#" + this.druh); });
-    $("#pr-zavrit").addEventListener("click", () => zpet("#" + this.druh));
+    this.el.addEventListener("cancel", e => { e.preventDefault(); zpet("#" + aktualni); });
+    $("#pr-zavrit").addEventListener("click", () => zpet("#" + aktualni));
+    $("#pr-drive").addEventListener("click", () => this.porovnej(false));
+    $("#pr-dnes").addEventListener("click", () => this.porovnej(true));
     $("#pr-pred").addEventListener("click", () => this.posun(-1));
     $("#pr-dal").addEventListener("click", () => this.posun(1));
   },
   seznam(druh) {
+    if (druh === "promeny") return PROMENY;
+    if (druh === "album") return ALBUM;
     if (druh === "mapy") return [...D.mapy, ...D.fotky];
     return history.state?.zVysledku && this.vysledky.length ? this.vysledky : D.zapisy;
   },
+  klic(druh, z, i) {
+    if (druh === "zapisy") return z.klic;
+    return druh === "mapy" ? String(i) : z.id;
+  },
   najdi(druh, arg) {
-    return this.seznam(druh).findIndex((z,i) => druh === "zapisy" ? z.klic === arg : String(i) === arg);
+    return this.seznam(druh).findIndex((z,i) => this.klic(druh, z, i) === arg);
+  },
+  porovnej(dnes) {
+    // Mění se pouze viditelnost obou vrstev. Přiblížení a poloha zůstávají.
+    const snimky = $$("img", this.obsah);
+    [$("#pr-drive"), $("#pr-dnes")].forEach((b, i) => {
+      const aktivni = i === Number(dnes);
+      b.classList.toggle("hlavni", aktivni);
+      b.setAttribute("aria-pressed", String(aktivni));
+      snimky[i].hidden = !aktivni;
+    });
   },
   otevri(druh, arg) {
     const sez = this.seznam(druh);
@@ -522,10 +593,12 @@ const prohlizec = {
     this.druh = druh; this.i = i;
     const z = sez[i];
     $(".pr-telo").classList.toggle("bez-snimku", !z.w);
-    $(".pr-telo").classList.toggle("foto", druh === "mapy");
+    $(".pr-telo").classList.toggle("foto", druh === "mapy" || druh === "album");
+    $("#pr-obdobi").hidden = druh !== "promeny";
+    $(".pr-telo").classList.toggle("porovnat", druh === "promeny");
     otevriOkno(this.el);
     $("#pr-nadpis").textContent = druh === "zapisy" ? `Matrika · ${z.rok}` :
-      i < D.mapy.length ? z.nazev : "Fotky a mapy";
+      druh === "album" ? "Staré fotky" : druh === "promeny" || i < D.mapy.length ? z.nazev : "Fotky a mapy";
     $("#pr-cislo").textContent = `${i + 1} z ${sez.length}`;
     $("#pr-pred").disabled = i === 0;
     $("#pr-dal").disabled = i === sez.length - 1;
@@ -535,18 +608,27 @@ const prohlizec = {
       this.obsah.innerHTML = `<img src="${esc(src)}" alt="${esc(z.nazev)}">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
         `<span class="ram" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%;` +
         `border-width:${tl}px;border-radius:${tl * 2}px"></span>`).join("");
+      if (druh === "promeny") {
+        $("#pr-drive").textContent = "Rok " + z.rok;
+        $("img", this.obsah).alt = z.nazev + " z výšky v roce " + z.rok;
+        const novy = new Image();
+        novy.alt = z.nazev + " z výšky dnes";
+        novy.src = z.dnes;
+        this.obsah.append(novy);
+        this.porovnej(false);
+      }
       this.zoom.setContent(this.obsah, z.w, z.h);
     } else {
       this.obsah.innerHTML = "";
     }
 
-    $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : textFotky(z);
+    $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : druh === "promeny" ? textObce(z) : textFotky(z);
     $("#pr-text").scrollTop = 0;
   },
   posun(d) {
     const sez = this.seznam(this.druh);
     const i = clamp(this.i + d, 0, sez.length - 1);
-    if (i !== this.i) jdi(`#${this.druh}/${this.druh === "zapisy" ? sez[i].klic : i}`, true);
+    if (i !== this.i) jdi(`#${this.druh}/${this.klic(this.druh, sez[i], i)}`, true);
   },
 };
 function textZapisu(z) {
@@ -559,9 +641,30 @@ function textZapisu(z) {
     `<p class="pr-mala">${!z.w ? "Snímek tohoto zápisu je jen v archivu. " : ""}Pramen: ${esc(z.pramen)}` +
     (z.odkaz ? ` · <a href="${esc(z.odkaz)}" target="_blank" rel="noopener">celý snímek v archivu</a>` : "") + `</p>`;
 }
+function odkazObce(id) {
+  const z = PROMENY.find(m => m.id === id);
+  return `<a class="radek" href="#promeny/${id}"><span><b>${z.nazev} dřív a dnes</b><small>Letecké snímky</small></span>${SIPKA}</a>`;
+}
+function odkazPribehu(id) {
+  const p = PRIBEHY.find(p => p.id === id);
+  return p ? `<a class="radek" href="#pribehy/${id}"><span><small>Přečíst příběh</small><b>${p.nazev}</b></span>${SIPKA}</a>` : "";
+}
+function zdrojeSnimku() {
+  return `<details class="pr-mala"><summary>Původ snímků · CENIA a ČÚZK · CC BY 4.0</summary>
+    <p><a href="${PRAMENY.cenia}" target="_blank" rel="noopener">Historická ortofotomapa</a> ©CENIA 2010 a ©GEODIS BRNO, spol. s r.o. 2010, Podkladové letecké snímky poskytl VGHMÚř Dobruška, ©MO ČR 2009.</p>
+    <p><a href="${PRAMENY.roky}" target="_blank" rel="noopener">Rok snímkování</a> platí pro střed obrázku. Na okrajích mohou být spojené záběry z více let.</p>
+    <p>Dnes · <a href="${esc(PRAMENY.cuzk)}" target="_blank" rel="noopener">Ortofoto ČR</a> © ČÚZK, Zeměměřický úřad. Snímek z novodobé mapy může být několik let starý.</p>
+    <p>Oba výřezy byly upraveny pro web. Licence <a href="${PRAMENY.cc}" target="_blank" rel="noopener">CC BY 4.0</a>.</p></details>`;
+}
+function textObce(z) {
+  return `<p class="pr-cs">${esc(z.popis)}</p>
+    <div class="mini-zapisy">${odkazPribehu(z.pribeh)}${radek(z.osoba, "rodina", vztahy[z.osoba])}</div>
+    ${zdrojeSnimku()}`;
+}
 function textFotky(f) {
   return (f.popis ? `<p class="pr-cs">${esc(f.popis)}</p>` : `<p class="pr-cs">${esc(f.nazev)}</p>`) +
-    `<p class="pr-mala">${esc(f.kredit)}${f.odkaz ? ` · <a href="${esc(f.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</p>`;
+    (f.pribeh ? odkazPribehu(f.pribeh) : "") + (f.obec ? odkazObce(f.obec) : "") +
+    `<p class="pr-mala">${esc(f.kredit)}${f.licence ? ` · <a href="${PRAMENY.sa}" target="_blank" rel="noopener">${f.licence}</a>` : ""}${f.odkaz ? ` · <a href="${esc(f.odkaz)}" target="_blank" rel="noopener">zdroj</a>` : ""}</p>`;
 }
 
 /* ---------- tlačítka + − Celý a klávesnice ---------- */
@@ -578,7 +681,7 @@ document.addEventListener("click", e => {
 });
 
 document.addEventListener("keydown", e => {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input") || $("#kn-obsah").open || $("#osoba").open) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,select") || $("#kn-obsah").open || $("#osoba").open) return;
   const pr = prohlizec.el.open;
   const z = pr ? prohlizec.zoom : zoomPro($(".pohled.aktivni"));
   if (e.key === "Escape" && !pr && aktualni !== "domu") jdi("#");

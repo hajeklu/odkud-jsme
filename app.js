@@ -8,8 +8,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ---------- přibližování: kolečko myši, tažení, dva prsty, dvojklik ---------- */
 class Zoom {
-  constructor(plocha, { svg = null, maxZoom = 8, pad = 14, onSwipe = null, onTap = null } = {}) {
-    Object.assign(this, { plocha, svg, maxZoom, pad, onSwipe, onTap });
+  constructor(plocha, { svg = null, maxZoom = 8, pad = 14, onSwipe = null, onTap = null, poVykresleni = null, zvolTah = null } = {}) {
+    Object.assign(this, { plocha, svg, maxZoom, pad, onSwipe, onTap, poVykresleni, zvolTah });
     this.el = null; this.w = 1; this.h = 1; this.s = 1; this.x = 0; this.y = 0; this.min = 1;
     this.ptrs = new Map(); this.moved = 0; this.lastTap = 0; this.raf = 0; this.start = null;
     this.ox = 0; this.oy = 0;          // SVG: levý horní roh obsahu v souřadnicích SVG (celek = jen nakreslená část)
@@ -78,13 +78,20 @@ class Zoom {
       if (this.svg) this.svg.setAttribute("viewBox",
         `${this.ox - this.x / this.s} ${this.oy - this.y / this.s} ${this.W / this.s} ${this.H / this.s}`);
       else if (this.el) this.el.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.s})`;
+      this.poVykresleni?.();
     });
   }
   down(e) {
     if (e.button > 0) return;
     this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.ptrs.size === 1) { this.moved = 0; this.multi = false; this.start = { x: e.clientX, y: e.clientY, t: Date.now(), target: e.target }; }
-    else this.multi = true;
+    if (this.ptrs.size === 1) {
+      this.moved = 0; this.multi = false;
+      this.start = { x: e.clientX, y: e.clientY, t: Date.now(), target: e.target, tah: this.zvolTah?.(e) };
+      if (this.start.tah) this.plocha.setPointerCapture(e.pointerId);
+    } else {
+      this.multi = true;
+      this.start.tah = null;  // dvěma prsty se vždy přibližuje celý výřez
+    }
   }
   move(e) {
     const p = this.ptrs.get(e.pointerId);
@@ -92,8 +99,12 @@ class Zoom {
     const r = this.plocha.getBoundingClientRect();
     if (this.ptrs.size === 1) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
-      this.x += dx; this.y += dy; this.moved += Math.abs(dx) + Math.abs(dy);
-      this.limit(); this.apply();
+      this.moved += Math.abs(dx) + Math.abs(dy);
+      if (this.start.tah) this.start.tah(e.clientX);
+      else {
+        this.x += dx; this.y += dy;
+        this.limit(); this.apply();
+      }
     } else if (this.ptrs.size === 2) {
       const o = [...this.ptrs].find(([id]) => id !== e.pointerId)[1];
       const d1 = Math.hypot(p.x - o.x, p.y - o.y), d2 = Math.hypot(e.clientX - o.x, e.clientY - o.y);
@@ -110,7 +121,11 @@ class Zoom {
     this.ptrs.delete(e.pointerId);
     if (this.ptrs.size || zruseno || !this.start) return;
     const dx = e.clientX - this.start.x, dy = e.clientY - this.start.y, dt = Date.now() - this.start.t;
-    if (!this.multi && this.onSwipe && this.s <= this.min * 1.05 && Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 900) {
+    if (this.start.tah) {
+      this.start.tah(e.clientX);
+      if (this.moved >= 10 || this.start.target.closest("#pr-madlo")) { this.lastTap = 0; return; }
+    }
+    if (!this.multi && !this.start.tah && this.onSwipe && this.s <= this.min * 1.05 && Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 900) {
       this.onSwipe(dx < 0 ? 1 : -1);
       return;
     }
@@ -594,16 +609,101 @@ function seznamy() {
   });
 }
 
+/* ---------- Porovnání dvou leteckých snímků se společným přiblížením ---------- */
+const porovnani = {
+  init(zoom) {
+    this.zoom = zoom;
+    this.delic = $("#pr-delic");
+    this.madlo = $("#pr-madlo");
+    this.tlacitka = $$("#pr-obdobi button");
+    this.tlacitka.forEach(b => b.addEventListener("click", () => {
+      if (this.rezim === b.id) this.podil = 0.5;
+      this.prepni(b.id);
+    }));
+    this.madlo.addEventListener("keydown", e => {
+      const krok = e.shiftKey ? .1 : .01;
+      const posun = { ArrowRight: krok, ArrowLeft: -krok, ArrowUp: krok, ArrowDown: -krok,
+        PageUp: .1, PageDown: -.1, Home: -1, End: 1 }[e.key];
+      if (posun == null) return;
+      e.stopPropagation();
+      e.preventDefault();
+      this.posun(this.podil + posun);
+    });
+  },
+  otevri(z, pokracovat) {
+    this.rok = z.rok;
+    this.podil = .5;
+    this.stary = $("#pr-obsah img");
+    this.stary.alt = z.nazev + " z výšky v roce " + z.rok;
+    this.novy = new Image();
+    this.novy.alt = z.nazev + " z výšky dnes";
+    this.novy.src = z.dnes;
+    this.stary.after(this.novy);
+    $("#pr-drive").textContent = "Rok " + z.rok;
+    $(".znacka-drive", this.delic).textContent = z.rok;
+    this.madlo.setAttribute("aria-label", `Porovnání snímků, vlevo rok ${z.rok}, vpravo dnes`);
+    this.prepni(pokracovat ? this.rezim : "pr-porovnat");
+  },
+  prepni(rezim) {
+    this.rezim = rezim;
+    for (const b of this.tlacitka) {
+      b.classList.toggle("hlavni", b.id === rezim);
+      b.setAttribute("aria-pressed", String(b.id === rezim));
+    }
+    this.stary.hidden = rezim === "pr-dnes";
+    this.novy.hidden = rezim === "pr-drive";
+    this.delic.hidden = rezim !== "pr-porovnat";
+    $("#pr-rada").hidden = this.delic.hidden;
+    this.novy.style.clipPath = "";
+    this.zoom.apply();
+  },
+  posun(podil) {
+    this.podil = clamp(podil, 0, 1);
+    this.zoom.apply();
+  },
+  zvolTah(e) {
+    if (this.delic.hidden) return;
+    const z = this.zoom;
+    const r = this.delic.getBoundingClientRect();
+    // Dotykové prohlížeče někdy přisoudí madlu i klepnutí vedle něj.
+    const m = this.madlo.getBoundingClientRect();
+    const zaMadlo = e.clientX >= m.left && e.clientX <= m.right && e.clientY >= m.top && e.clientY <= m.bottom;
+    if (!zaMadlo && (z.s > z.min * 1.001 || e.clientX < r.left || e.clientX > r.right ||
+        e.clientY < r.top || e.clientY > r.bottom)) return;
+    const rozdil = zaMadlo ? e.clientX - r.left - this.podil * r.width : 0;
+    return x => this.posun((x - r.left - rozdil) / r.width);
+  },
+  vykresli() {
+    if (this.delic.hidden) return;
+    // Dělicí čára patří do viditelného výřezu. Ořez obrázku se počítá v jeho původních souřadnicích.
+    const z = this.zoom, w = z.w * z.s;
+    const x = Math.max(0, z.x), y = Math.max(0, z.y);
+    const sirka = Math.min(z.W, z.x + w) - x, vyska = Math.min(z.H, z.y + z.h * z.s) - y;
+    if (sirka <= 0 || vyska <= 0) return;
+    const hrana = sirka * this.podil;
+    this.novy.style.clipPath = `inset(0 0 0 ${(x + hrana - z.x) / z.s}px)`;
+    Object.assign(this.delic.style, { left: x + "px", top: y + "px", width: sirka + "px", height: vyska + "px" });
+    this.delic.style.setProperty("--hrana", hrana + "px");
+    $(".znacka-drive", this.delic).hidden = hrana < 100;
+    $(".znacka-dnes", this.delic).hidden = sirka - hrana < 100;
+    const procenta = Math.round(this.podil * 100);
+    this.madlo.setAttribute("aria-valuenow", procenta);
+    this.madlo.setAttribute("aria-valuetext", `Rok ${this.rok} vlevo ${procenta} %, dnes vpravo ${100 - procenta} %`);
+  }
+};
+
 /* ---------- prohlížeč jednoho zápisu, mapy nebo fotky ---------- */
 const prohlizec = {
   init() {
     this.el = $("#prohlizec");
     this.obsah = $("#pr-obsah");
-    this.zoom = new Zoom($("#pr-plocha"), { maxZoom: 10, onSwipe: d => this.posun(d) });
+    this.zoom = new Zoom($("#pr-plocha"), {
+      maxZoom: 10, onSwipe: d => { if (porovnani.delic.hidden) this.posun(d); },
+      zvolTah: e => porovnani.zvolTah(e), poVykresleni: () => porovnani.vykresli()
+    });
+    porovnani.init(this.zoom);
     this.el.addEventListener("cancel", e => { e.preventDefault(); zpet("#" + aktualni); });
     $("#pr-zavrit").addEventListener("click", () => zpet("#" + aktualni));
-    $("#pr-drive").addEventListener("click", () => this.porovnej(false));
-    $("#pr-dnes").addEventListener("click", () => this.porovnej(true));
     $("#pr-pred").addEventListener("click", () => this.posun(-1));
     $("#pr-dal").addEventListener("click", () => this.posun(1));
   },
@@ -621,20 +721,12 @@ const prohlizec = {
   najdi(druh, arg) {
     return this.seznam(druh).findIndex((z,i) => this.klic(druh, z, i) === arg);
   },
-  porovnej(dnes) {
-    // Mění se pouze viditelnost obou vrstev. Přiblížení a poloha zůstávají.
-    const snimky = $$("img", this.obsah);
-    [$("#pr-drive"), $("#pr-dnes")].forEach((b, i) => {
-      const aktivni = i === Number(dnes);
-      b.classList.toggle("hlavni", aktivni);
-      b.setAttribute("aria-pressed", String(aktivni));
-      snimky[i].hidden = !aktivni;
-    });
-  },
   otevri(druh, arg) {
     const sez = this.seznam(druh);
     const i = this.najdi(druh, arg);
+    const pokracovat = this.el.open && this.druh === "promeny";
     this.druh = druh; this.i = i;
+    porovnani.delic.hidden = true;
     const z = sez[i];
     $(".pr-telo").classList.toggle("bez-snimku", !z.w);
     $(".pr-telo").classList.toggle("foto", druh === "mapy" || druh === "album");
@@ -653,15 +745,6 @@ const prohlizec = {
       this.obsah.innerHTML = `<img referrerpolicy="no-referrer" src="${esc(src)}" alt="${esc(z.nazev)}">` + (z.ramy || []).map(([x0, y0, x1, y1]) =>
         `<span class="ram" style="left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%;` +
         `border-width:${tl}px;border-radius:${tl * 2}px"></span>`).join("");
-      if (druh === "promeny") {
-        $("#pr-drive").textContent = "Rok " + z.rok;
-        $("img", this.obsah).alt = z.nazev + " z výšky v roce " + z.rok;
-        const novy = new Image();
-        novy.alt = z.nazev + " z výšky dnes";
-        novy.src = z.dnes;
-        this.obsah.append(novy);
-        this.porovnej(false);
-      }
       this.zoom.setContent(this.obsah, z.w, z.h);
     } else {
       this.obsah.innerHTML = "";
@@ -669,6 +752,7 @@ const prohlizec = {
 
     $("#pr-text").innerHTML = druh === "zapisy" ? textZapisu(z) : druh === "promeny" ? textObce(z) :
       druh === "pohlednice" ? textPohlednice(z) : textFotky(z);
+    if (druh === "promeny") porovnani.otevri(z, pokracovat);
     $("#pr-text").scrollTop = 0;
   },
   posun(d) {
@@ -703,7 +787,8 @@ function zdrojeSnimku() {
     <p>Oba výřezy byly upraveny pro web. Licence <a href="${PRAMENY.cc}" target="_blank" rel="noopener">CC BY 4.0</a>.</p></details>`;
 }
 function textObce(z) {
-  return `<p class="pr-cs">${esc(z.popis)}</p>
+  return `<p id="pr-rada">Posuň kolečko doleva nebo doprava.</p>
+    <p class="pr-cs">${esc(z.popis)}</p>
     <div class="mini-zapisy">${z.id === "krasny-les" ? `<a class="radek" href="#pohlednice">Staré pohlednice${SIPKA}</a>` : ""}
       ${odkazPribehu(z.pribeh)}${radek(z.osoba, "rodina", vztahy[z.osoba])}</div>
     ${zdrojeSnimku()}`;

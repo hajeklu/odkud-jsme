@@ -367,8 +367,47 @@ dialog::backdrop { background:#231f16a6 }
 #album-seznam .kz img { aspect-ratio:1.6 }
 #pribeh figure img[src^="album/"] { max-height:none }
 #pr-obdobi { display:flex; background:var(--plocha); justify-content:center; gap:10px; padding:10px 10px 0 }
-#pr-obdobi .tl { flex:1; max-width:220px; padding-inline:5px }
+#pr-obdobi .tl { flex:1; max-width:190px; padding-inline:5px }
 #pr-obdobi [aria-pressed=true]::before { content:"✓"; font-size:1.05em }
+/* Posuvník zůstává stejně velký i nad zvětšenými snímky. */
+.porovnat #pr-obsah img + img { position:absolute; inset:0; box-shadow:none }
+#pr-plocha:has(#pr-delic:not([hidden])) { user-select:none; -webkit-user-select:none }
+#pr-delic { --hrana:50%; position:absolute; pointer-events:none; user-select:none; -webkit-user-select:none }
+#pr-delic::before { content:""; position:absolute; inset:0 auto 0 var(--hrana); width:4px; transform:translateX(-50%);
+  background:#fff; box-shadow:0 0 0 1px #20180650,0 0 7px #24190975 }
+#pr-madlo { position:absolute; pointer-events:auto; top:0; bottom:0; left:clamp(28px,var(--hrana),100% - 28px);
+  width:60px; transform:translateX(-50%); display:grid; place-items:center; touch-action:none; cursor:ew-resize; outline:0 }
+#pr-madlo span { display:grid; place-items:center; width:54px; height:54px; color:var(--zelena); background:var(--bila);
+  border:3px solid white; box-shadow:0 1px 6px #0007,0 3px 14px #0003; border-radius:50%; pointer-events:none }
+#pr-madlo svg { width:37px }
+#pr-madlo:focus-visible span { outline:4px solid #af5b0d; outline-offset:3px }
+#pr-madlo:hover span,#pr-madlo:active span { background:var(--zelena); color:white }
+#pr-delic .znacka-drive,#pr-delic .znacka-dnes { position:absolute; top:10px; padding:4px 11px; font-size:.9rem; font-weight:650;
+  border-radius:8px; color:white; background:#28251fec; box-shadow:0 1px 4px #0003 }
+#pr-delic .znacka-drive { left:10px }
+#pr-delic .znacka-dnes { right:10px; background:var(--zelena) }
+#pr-rada { color:var(--zelena); font-size:1.04rem; font-weight:650; margin:0 0 .65em }
+@media (max-width:900px) {
+  #pr-obdobi { gap:6px; padding:8px 8px 0 }
+  #pr-obdobi .tl { font-size:18px }
+  #pr-obdobi .tl[aria-pressed=true]::before { display:none }
+  #pr-obdobi .tl#pr-dnes { flex:.78 }
+  #pr-obdobi .tl#pr-porovnat { flex:1.08 }
+  #pr-delic .znacka-drive,#pr-delic .znacka-dnes { font-size:17px }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  .pr-telo.porovnat { display:grid; grid-template-columns:54% 46%; grid-template-rows:auto minmax(0,1fr) auto }
+  .pr-telo.porovnat .snimek { display:contents }
+  #pr-obdobi { grid-area:1/1; padding-inline:4px; gap:4px }
+  .porovnat #pr-plocha { grid-area:2/1/4/2 }
+  .porovnat .zvetseni { grid-area:3/2; gap:5px; padding-inline:4px }
+  .porovnat .zvetseni .tl { min-width:48px; padding-inline:4px; font-size:17px }
+  .porovnat .zvetseni .tl.kulate { width:52px; font-size:26px }
+  .pr-telo.porovnat .pr-text { grid-area:1/2/3/3; width:auto; padding:10px 12px; min-height:0 }
+  #pr-delic .znacka-drive,#pr-delic .znacka-dnes { font-size:16px; top:5px; padding:2px 6px }
+  #pr-madlo span { width:46px; height:46px }
+  #pr-madlo svg { width:32px }
+}
 @media (max-width:820px) {
   .pozvanka { grid-template-columns:minmax(0,1fr); gap:.85rem; padding:.75rem }
   .dvojice { aspect-ratio:2 }
